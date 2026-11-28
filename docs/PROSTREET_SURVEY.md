@@ -284,6 +284,21 @@ so a shader made by the warm-up gets it too.
 `game_identity_carbon_test` pass on a clean export of the commit (they fail in this checkout only
 because of uncommitted deletions under `scripts/ios/`). `tests/run_instr_tests.sh`: 395, 0 failed.
 
+## Round 8 (2026-11-28): fixes from the Deathly Hallows - Part 2 port
+
+Taken: XAM `XamShowMessageBoxUIEx` / `XamShowKeyboardUI` answered instead of stubs that end
+the game, and `XamUserGetSigninState` signs in user 0 only (ProStreet imports all three; not
+called in these runs); the GPU diagnostics (`NFSMW_DUMP_SHADERS`, `NFSMW_LOG_PS_TEXTURES`,
+`NFSMW_GPU_EXP` 32/64/128); plain vertex shaders for every draw but rectangle lists
+(`NFSMW_VS_PLAIN`): paired `NFSMW_AB=4` in the first race at 2x (3,400-8,600 draws a frame),
+GPU busy 11.5 -> 11.2 ms, 37 of 55 window pairs faster; untouched pages of a scaled resolve left
+unfilled (`NFSMW_RESOLVE_UNTOUCHED`): latent, 0 such pages a frame (paired `NFSMW_AB=8`: no
+difference). Picture: the race at 165 s with `NFSMW_VS_PLAIN=0` and without (lap time 7.18 /
+7.21 s): the same. Runs: a new career into the first race (the round 6 script), 2 x 240 s and
+2 x 172 s at 2x, the disc extracted fresh, a throwaway `HOME`: no crash, no new log lines.
+`ctest -j4`: 111 tests, 109 passed; `game_identity_test` and `game_identity_carbon_test` fail
+only because of the uncommitted `scripts/ios/` deletions, as in round 7.
+
 ## Risks and next round
 
 1. **Imports on the boot path.** Implement the new imports the boot actually
