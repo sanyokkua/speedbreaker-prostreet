@@ -299,6 +299,78 @@ difference). Picture: the race at 165 s with `NFSMW_VS_PLAIN=0` and without (lap
 `ctest -j4`: 111 tests, 109 passed; `game_identity_test` and `game_identity_carbon_test` fail
 only because of the uncommitted `scripts/ios/` deletions, as in round 7.
 
+## Settings overlay audit (2026-11-28)
+
+Every row the settings menu (F1, Cmd+, or Back + Start) shows on a Mac, proven in the running
+game: the dev build (M1 Pro, built-in 120 Hz screen, 2560x1440 window), a throwaway `HOME`,
+the disc extracted fresh, a new career into the first race (`NFSMW_INPUT_SCRIPT` as in round
+6), rows changed through the menu (`NFSMW_UI_KEYS`, every change logged as `[settings] menu:`)
+or by environment variable at launch. The machine was shared with other agents' games and
+builds (load 6-8), so frame rates are low; the checks below don't depend on them. Picture
+rows: captures in the paused race (its camera cuts between a few angles: only captures of
+the same angle are compared; nothing changed, the only difference is the blinking QUIT
+highlight).
+
+| Row | How verified | Evidence | Verdict |
+|---|---|---|---|
+| Fullscreen | `NFSMW_FULLSCREEN=1` | `screen 1728x1117 (fullscreen)`, swapchain 3456x2104 | works |
+| V-Sync | live Off, On | `present mode IMMEDIATE (V-Sync off)`, then `FIFO (V-Sync on)` | works |
+| Frame Rate | live 60 -> 30 -> 60 -> Auto while driving | at 30: 120 of 120 frames with two world steps (the game keeps its speed), ~27 fps under the load; at 60: 60.0 fps, 0 frames with 2+ steps; Auto: `[frame rate] auto 60 -> 30 at 263.3 s: can't hold 60: 50.8 fps` | works |
+| Aspect Ratio | live in a 1440x900 (16:10) window | Fill Screen fills the window (`[uw] view 1: target 1280x720, widened`, `view scale x 1.0000 y 0.9000`); 16:9 shows bars above and below | works |
+| Brightness | live 0 -> +2 -> 0 | mean luma 87.1 -> 97.1 -> 88.4 | works |
+| Xbox 360 Display Gamma | live On -> Off -> On | the whole picture changes (difference image); luma 61.6 -> 59.9 | works |
+| HDR Output | live On | `HDR: Auto chose Extended Linear (potential headroom 16.00)`, `swapchain: HDR (R16G16B16A16_SFLOAT, extended linear sRGB, up to 1.00x)` | works (needs an HDR display with headroom) |
+| HDR Format | `NFSMW_HDR_FORMAT=hdr10` | `swapchain: HDR10 (A2B10G10R10_UNORM_PACK32, HDR10 ST2084, up to 400 nits)` | proven to the OS (Vulkan swapchain) |
+| HDR Strength | `NFSMW_HDR_STRENGTH=4x` with HDR10 | `up to 800 nits` against 400 at 2x (Paper White 200); in EDR this screen gave 1.00x headroom, so no visible change here | proven to the OS |
+| HDR Paper White | `NFSMW_HDR_PAPER_WHITE=200` with HDR10 | the HDR10 peak is Strength x Paper White (400 nits at 2x) | proven to the OS |
+| Anti-Aliasing | live Off | PSNR 25.2 dB against 54.4 dB for nothing changed | works; help corrected (below) |
+| Upscaling | live Bilinear, FSR 1 at 1x | `upscaling: bilinear, 1280x720 -> 2560x1440`, `FSR 1, ... (RCAS at 0.30 of its strength)`; edges differ | works |
+| Sharpening | live 0.30 -> 0.00 and -> 1.00 at 1x | edges differ in the difference image both ways | works |
+| Anisotropic Filtering | live Auto -> Off, and Off -> 16x | boot `anisotropic filtering: 4x`; road and car textures differ | works |
+| Mipmaps | live Off, On | `mipmaps off: 772 textures dropped`, `mipmaps on: 518 textures dropped` (loaded again as drawn) | works |
+| Internal Resolution | live Auto -> 1x -> Auto | `1.5x1.5 -> 1x1 (1280x720, setting)`, back to `1.5x1.5 (1920x1080, auto ...)`; the menu's Auto shows 1920x1080 | works |
+| Shadow Resolution | live 1x -> 2x -> 1x | `shadow resolution 2x2: 1 targets and ... replaced`; the shadow edge along the rail changes both ways | works |
+| Master Volume | live 100 -> 80 -> 100 % | `[audio] gain 0.6400 (volume 80%)` ... `gain 1.0000` | works |
+| Mute | live On, Off | `gain 0.0000 (volume 100%, muted)`, `gain 1.0000` | works |
+| Mute in Background | live On, `FocusLost`/`FocusGained` | `gain 0.0000 (... muted in the background)`, `gain 1.0000` | works |
+| Stick Deadzone | `NFSMW_VIRTUAL_PAD` | 0.08: LX 0.05 -> game 0, 0.12 -> 1424; 0.13: 0.12 -> 0, 0.18 -> 1883 | works |
+| Trigger Deadzone | `NFSMW_VIRTUAL_PAD` | 0.02: RT 0.01 -> 0, 0.06 -> 10; 0.10: 0.06 -> 0, 0.15 -> 14 | works |
+| Vibration | virtual pad, driving | the game rumbles (`game low 32767`...), the pad gets it; Off: `Vibration off (the controller gets 0)`, the pad gets nothing | works; a real pad's motors not tried |
+| Controls (24 rows, 2 keys each) | not run live | key map unit tested (`key_map_test`, `key_names_test`); scripted key events don't change SDL's keyboard state | kept, not run live |
+| Language | `language = "french"` in settings.toml | `[language] French (the game's id 1)`; the alias prompt and the race HUD in French (TEMPS TOUR, DEGATS LEGERS) | works |
+| Asynchronous Shaders | On (default) and `NFSMW_ASYNC_PIPELINES=0`, cold cache, to the race | On: ~120,000 draws skipped while pipelines compile, pipeline waits 223 ms in all; Off: 0 skipped, pipeline waits 6.4 s (up to 1.7 s at once) | works |
+| Performance Overlay | live On | the box top left (fps, CPU render, GPU, draws) | works |
+| Save Bug Report | live | `[bugreport] saved ...bug-report-v0.1.2-....zip (5 files, 4.4 MB)` | works |
+
+**Wheel page** (only while a steering wheel is plugged in): proven with a new test hook,
+`NFSMW_VIRTUAL_WHEEL` (`hid/wheel.cpp`: an SDL virtual joystick that reports as a Logitech G29,
+axis and button steps on SDL's clock), `NFSMW_WHEEL_LOG=1`, `NFSMW_INPUT_LOG=1`, the wheel at
++8192 (a quarter of the way right) and the throttle floored in the first race:
+
+| Row | Evidence | Verdict |
+|---|---|---|
+| (the wheel) | `[wheel] SpeedBreaker virtual wheel (USB 046d:c24f, Logitech G29 Driving Force, 4 axes, 25 buttons...)`; the game gets the stick and the throttle (RT 255) | works |
+| Steering Range | 360: steer +0.625, game's stick 22937; 540: +0.417; 900: +0.250 (13107) | works |
+| Invert Steering | On: -0.250 (-13107) | works |
+| Steering Deadzone | 0 -> 10%: +0.250 -> +0.167 (10912), back to +0.250 | works |
+| Steering Response | 1.00 -> 1.50: +0.250 -> +0.125 (9830), back | works |
+| Force Feedback | 100%: the wheel gets the game's rumble (`low 32767`, `18970`); 50%: `16383`, `9485` | proven to SDL (plain rumble; SDL's virtual joysticks have no haptics) |
+| Centering Force | logged (`centring none at 60%`): the virtual wheel has no haptics to centre | kept, unproven (needs a wheel with force feedback); `wheel_map_test` covers its rule |
+| Steering Wheel | Off: nothing from the wheel reaches the game (`idle 8.0 s` when back On) | works |
+| Calibrate | not run; `wheel_map_test` covers its steps | kept, not run live |
+
+Hidden (unchanged): Smooth Motion (hooks Most Wanted's frame), Cooler Colors (Most Wanted's
+grade), Check for Updates (`SB_HAS_RELEASES` 0: the release tags are `prostreet-v<version>`),
+Screen Resolution (iOS only). Kept unlike Deathly Hallows - Part 2: HDR Format and HDR Paper
+White (DH2 hid them on a Mac; here the HDR10 swapchain and its nits are proven above).
+
+Found:
+- Anti-Aliasing's help said "the 360 used 2x MSAA": ProStreet draws its scene with 4x MSAA
+  (round 3, round 5). Now: "Smooths jagged edges with an FXAA-style pass over the finished
+  picture (menus too)." (`settings_offered_prostreet_test` checks it names no MSAA level.)
+- The renderer's log line for Auto says "for Carbon on an integrated GPU": ProStreet takes
+  Carbon's budget (1.5x at 1440p, as the help says); only the log's wording.
+
 ## Risks and next round
 
 1. **Imports on the boot path.** Implement the new imports the boot actually
